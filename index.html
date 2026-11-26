@@ -35,6 +35,7 @@ font-size:38px;line-height:1.35;font-weight:700;text-shadow:0 0 6px #000,0 0 6px
   <button id="ls">📋 பட்டியல்</button>
   <button id="cfg">⚙</button>
   <button id="dub">🔇 தமிழ் குரல்: OFF</button>
+  <button id="spd">⏩ வேகம்</button>
   <button id="hide">⛶ மறை</button>
 </div>
 <div id="msg"></div>
@@ -120,7 +121,10 @@ $('go').onclick=async function(){
   if(lines.length)setTimeout(function(){$('bar').style.display='none'},1500);
 };
 
-var dub=!!LS('dub'),lastI=-1,lastNx=-1,aud=null,tok=0,ttsCache={},ttsKeys=[];
+var spd=parseFloat(LS('spd'))||1.2,dub=!!LS('dub'),lastI=-1,lastNx=-1,aud=null,tok=0,ttsCache={},ttsKeys=[];
+function setSpdBtn(){$('spd').textContent='⏩ வேகம்: '+spd+'x'}
+$('spd').onclick=function(){var a=[1,1.15,1.3,1.5,1.7],i=a.indexOf(spd);spd=a[(i+1)%a.length];LS('spd',spd);setSpdBtn();if(aud)aud.playbackRate=Math.min(2,spd)};
+setSpdBtn();
 function setDubBtn(){$('dub').textContent=dub?'🔊 தமிழ் குரல்: ON':'🔇 தமிழ் குரல்: OFF'}
 function applyVol(){try{if(player&&player.setVolume)player.setVolume(dub?12:100)}catch(e){}}
 function stopSpeak(){tok++;if(aud){try{aud.pause()}catch(e){}aud=null}}
@@ -131,7 +135,7 @@ function ttsUrl(text,rate){
     var g=getGas();
     ttsCache[k]=fetch(g+(g.indexOf('?')>-1?'&':'?')+'tts='+encodeURIComponent(text)+'&r='+rate)
       .then(function(r){return r.json()})
-      .then(function(j){if(!j.ok)throw j.error;return 'data:audio/mpeg;base64,'+j.a});
+      .then(function(j){if(!j.ok)throw j.error;return {u:'data:audio/mpeg;base64,'+j.a,rt:!!j.rt}});
     ttsKeys.push(k);
     if(ttsKeys.length>14)delete ttsCache[ttsKeys.shift()];
   }
@@ -140,9 +144,9 @@ function ttsUrl(text,rate){
 function prefetch(i){for(var k=Math.max(0,i);k<i+4&&k<lines.length;k++)ttsUrl(lines[k].t,rateFor(lines[k])).catch(function(){})}
 function speak(text,rate){
   stopSpeak();var my=tok;
-  ttsUrl(text,rate).then(function(u){
+  ttsUrl(text,rate).then(function(o){
     if(my!==tok||!dub)return;
-    aud=new Audio(u);
+    aud=new Audio(o.u);aud.playbackRate=Math.min(2,spd*(o.rt?1:rate));
     var p=aud.play();if(p&&p.catch)p.catch(function(e){msg('🔇 குரல் இயங்கவில்லை: '+(e&&e.name||''))});
   }).catch(function(e){delete ttsCache[rate+'|'+text];msg('🔇 குரல் பிழை: '+e)});
 }
