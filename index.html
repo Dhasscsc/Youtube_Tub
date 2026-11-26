@@ -124,18 +124,29 @@ var dub=!!LS('dub'),lastI=-1,aud=null;
 function setDubBtn(){$('dub').textContent=dub?'🔊 தமிழ் குரல்: ON':'🔇 தமிழ் குரல்: OFF'}
 function applyVol(){try{if(player&&player.setVolume)player.setVolume(dub?12:100)}catch(e){}}
 function stopSpeak(){try{speechSynthesis.cancel()}catch(e){}if(aud){try{aud.pause()}catch(e){}aud=null}}
+var taVoice=null,ttsBad=false,tok=0;
+function pickVoice(){try{taVoice=speechSynthesis.getVoices().filter(function(x){return /^ta/i.test(x.lang)})[0]||null}catch(e){}}
+pickVoice();try{speechSynthesis.onvoiceschanged=pickVoice}catch(e){}
+function speakAudio(text,rate){
+  aud=new Audio('https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=ta&q='+encodeURIComponent(text.slice(0,190)));
+  aud.playbackRate=rate;
+  aud.onerror=function(){msg('🔇 Google இணையக் குரல் கிடைக்கவில்லை')};
+  var p=aud.play();if(p&&p.catch)p.catch(function(e){msg('🔇 குரல் இயங்கவில்லை: '+(e&&e.name||''))});
+}
 function speak(text,d){
   stopSpeak();
-  var rate=Math.min(2,Math.max(1,text.length/(Math.max(d,1)*13)));
-  var v=null;try{v=speechSynthesis.getVoices().filter(function(x){return /^ta/i.test(x.lang)})[0]}catch(e){}
-  if(v){var u=new SpeechSynthesisUtterance(text);u.voice=v;u.lang=v.lang;u.rate=rate;speechSynthesis.speak(u)}
-  else{
-    aud=new Audio('https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=ta&q='+encodeURIComponent(text.slice(0,190)));
-    aud.playbackRate=rate;
-    aud.play().catch(function(){msg('🔇 தமிழ் குரல் இயங்கவில்லை')});
-  }
+  var rate=Math.min(2,Math.max(1,text.length/(Math.max(d,1)*13))),my=++tok;
+  if(!ttsBad&&'speechSynthesis' in window&&window.SpeechSynthesisUtterance){
+    var u=new SpeechSynthesisUtterance(text),started=false;
+    if(taVoice)u.voice=taVoice;u.lang=taVoice?taVoice.lang:'ta-IN';u.rate=rate;
+    u.onstart=function(){started=true};
+    u.onerror=function(ev){if(ev.error==='canceled'||ev.error==='interrupted')return;
+      ttsBad=true;msg('கணினி தமிழ் குரல் இல்லை ('+ev.error+') — இணையக் குரலுக்கு மாறுகிறது');speakAudio(text,rate)};
+    speechSynthesis.speak(u);
+    setTimeout(function(){if(my===tok&&!started&&dub&&!ttsBad){ttsBad=true;msg('கணினி தமிழ் குரல் இல்லை — இணையக் குரலுக்கு மாறுகிறது');speakAudio(text,rate)}},2500);
+  }else speakAudio(text,rate);
 }
-$('dub').onclick=function(){dub=!dub;LS('dub',dub?'1':'');setDubBtn();applyVol();if(!dub)stopSpeak();lastI=-1};
+$('dub').onclick=function(){dub=!dub;LS('dub',dub?'1':'');setDubBtn();applyVol();lastI=-1;if(dub){msg('');speak('தமிழ் குரல் தயார்',3)}else stopSpeak()};
 setDubBtn();
 function tick(){
   if(!player||!player.getCurrentTime)return;
